@@ -66,7 +66,7 @@ export default async function handler(req, res) {
       if (!id) return res.status(400).json({ error: 'Unknown business.' });
       if (!EMAIL_RE.test(to)) return res.status(400).json({ error: 'Enter one valid email address.' });
       if (!subject || text.length < 40) return res.status(400).json({ error: 'The email needs a subject and a message.' });
-      if (/\[[^\]]{2,}\]/.test(text) || /\[[^\]]{2,}\]/.test(subject)) return res.status(400).json({ error: 'Fill in or remove the parts in [brackets] first.' });
+      if (/add what you discussed and what you promised|add your recommendation/i.test(text + ' ' + subject)) return res.status(400).json({ error: 'Type your recap and your recommendation over the two [add ...] lines first, or delete those lines.' });
       const rows = await sb('call_prospects?select=id,status&id=eq.' + id, { method: 'GET' });
       if (!rows || !rows[0]) return res.status(400).json({ error: 'Unknown business.' });
       if (rows[0].status === 'do not call') return res.status(400).json({ error: 'This business asked not to be contacted. Nothing was sent.' });
