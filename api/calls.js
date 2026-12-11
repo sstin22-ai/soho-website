@@ -29,6 +29,27 @@ export default async function handler(req, res) {
 
   try {
     if (body.action === 'page') return res.status(200).json({ ok: true, html: PAGE });
+    if (body.action === 'mockup_start') {
+      const id = parseInt(body.prospect_id, 10);
+      const rows = id ? await sb('call_prospects?select=id,website,status&id=eq.' + id, { method: 'GET' }) : null;
+      if (!rows || !rows[0]) return res.status(400).json({ error: 'Unknown business.' });
+      if (!rows[0].website) return res.status(400).json({ error: 'This business has no website on file, so a mockup cannot be made.' });
+      if (rows[0].status === 'do not call') return res.status(400).json({ error: 'This business asked not to be contacted.' });
+      const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const recent = await sb('call_mockups?select=id,prospect_id,status,created_at&created_at=gte.' + encodeURIComponent(since), { method: 'GET' });
+      const capRow = await sb('hub_settings?select=value&key=eq.mockups_per_day', { method: 'GET' }).catch(() => null);
+      const cap = parseInt(capRow && capRow[0] && capRow[0].value, 10) || 25;
+      if (recent.length >= cap) return res.status(400).json({ error: 'Daily mockup limit reached (' + cap + '). Try again tomorrow or ask to raise it.' });
+      if (recent.some((m) => m.prospect_id === id && m.status === 'building' && Date.now() - new Date(m.created_at).getTime() < 12 * 60000)) return res.status(400).json({ error: 'A mockup for this business is already being built.' });
+      const made = await sb('call_mockups', { method: 'POST', body: JSON.stringify({ prospect_id: id, created_by: who }) });
+      const mk = made && made[0];
+      const started = await fetch('https://www.sohomediahouse.com/api/mockup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: mk.id, k: mk.build_key, step: 'direct' }) });
+      if (!started.ok) {
+        await sb('call_mockups?id=eq.' + mk.id, { method: 'PATCH', body: JSON.stringify({ status: 'failed', error: 'could not start (' + started.status + ')' }) });
+        return res.status(502).json({ error: 'The mockup could not be started. Try again in a minute.' });
+      }
+    }
+
     if (body.action === 'send_test') {
       await sendEmail({ to: [REPLY_INBOX], reply_to: REPLY_INBOX, subject: 'Call List test email', text: 'This is a test from the Command Center Call List, sent by ' + who + '. Sending works.\n\n--\nSoHo Media House' });
       return res.status(200).json({ ok: true, test: 'sent to ' + REPLY_INBOX });
@@ -64,7 +85,8 @@ export default async function handler(req, res) {
       sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,last_called_at,last_called_by,calls,audit,audit_at,contact_email,email_note,emailed_at,emailed_by,followup_at,followup_by&order=id.asc&limit=500', { method: 'GET' }),
       sb('call_logs?select=id,created_at,prospect_id,who,outcome,note&order=created_at.desc&limit=300', { method: 'GET' })
     ]);
-    return res.status(200).json({ ok: true, prospects: prospects || [], logs: logs || [], outcomes: OUTCOMES, sending_ready: Boolean(address), sent: body.action === 'send_email' });
+    const mockups = await sb('call_mockups?select=id,prospect_id,status,name,created_at,created_by,done_at,error&order=created_at.desc&limit=400', { method: 'GET' }).catch(() => []);
+    return res.status(200).json({ ok: true, mockups: mockups || [], prospects: prospects || [], logs: logs || [], outcomes: OUTCOMES, sending_ready: Boolean(address), sent: body.action === 'send_email' });
   } catch (e) {
     console.error('calls', e);
     const msg = String((e && e.message) || '');
