@@ -39,7 +39,7 @@ export default async function handler(req, res) {
         <h2 style="margin:0 0 12px">Welcome, ${esc(name.split(' ')[0])}.</h2>
         <p style="line-height:1.7">Here is your personal link:</p>
         <p style="font-size:17px"><a href="${link}">${link}</a></p>
-        <p style="line-height:1.7">When someone uses your link and becomes a website client, you earn <b>$500</b>. It's paid after we receive the client's <b>$1,000</b> down payment.</p>
+        <p style="line-height:1.7">When someone uses your link and becomes a website client, you earn <b>$500</b> for a website of $5,000 or more, or <b>$250</b> for a website under $5,000 such as a Site Refresh. It's paid after we receive the client's <b>$1,000</b> down payment.</p>
         ${token ? `<p style="line-height:1.7"><b>Track your clicks, referrals and earnings</b> on your private dashboard (bookmark it, don't share it):<br><a href="${DASH}?t=${token}">${DASH}?t=${token}</a></p>` : ''}
         <p style="line-height:1.7">Tip: open <a href="${SITE}/?mycode=${code}">this link</a> once on each phone or computer you use. After that, the <b>Share</b> button on our site sends your partner link automatically.</p>
         <p style="line-height:1.7;font-size:14px;color:#555">When you share your link, say that you earn a referral fee (for example: "I get a referral fee if you sign up"). We'll ask for a W-9 before your first payout.</p>
