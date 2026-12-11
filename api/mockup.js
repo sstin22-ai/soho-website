@@ -9,9 +9,10 @@ import { sb, clean, artDirect, build, missingEnv, SITE } from './_lib/design.js'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RULES = 'This is a redesign concept for an existing business, made from its current website. Use ONLY facts that appear in the current site text in the brief: the business name, services, phone, address, hours and service area exactly as written. Do NOT invent testimonials, reviews, star ratings, awards, statistics, years in business, staff names, prices, licenses or guarantees. Leave the social proof section out entirely; use a "why choose us" section built only from facts on the current site instead. If a fact is missing, leave it out. Keep the motion calm and professional. Do NOT carry over mistakes from the current site: write the footer copyright with the year 2026, and leave out leftover template or placeholder text, outdated news items, broken links and logos of other firms.';
 const LOOK = ' LOOK AND FEEL: this must look like an established, premium local firm, never a cheap template and never a cartoon. Lead with real photography. If photos are listed in brand_assets, use them with <img> and the exact URLs: the hero must feature one large photo (the portrait of the owner or team when one is listed, otherwise an area photo), shown with object-fit: cover, rich overlays and confident typography; use the other photos in the story and services sections; use a listed logo in the header. Photos marked "from their current site" are the real people and places of this business, so show them with respect and never crop faces badly or distort them. Do NOT draw people, houses, cars, umbrellas or scenery as SVG illustration, and do NOT leave empty "photo goes here" panels. Inline SVG is only for small icons and subtle texture. If no photos are listed, make the page typographic and textured instead of illustrated.';
+const CHECK = ' PHOTO CHECK: look closely at every attached image before planning. An image is usable only if it is a clean photograph of a person, a team, a building or a place, or the business own logo. An image is NOT usable if it has sentences, quotes, headlines or slogans baked into it, if it is a banner or collage, if it is a strip of other companies logos, or if it is blurry or tiny. Start the asset_plan field with exactly this format: USE: then the numbers of the usable images separated by commas (or the word none), then a semicolon, then SKIP: and the other numbers, then a semicolon, then the plan. In the plan, refer to each image by the Image number in its label. Never place text over an image that already contains text.';
 const placeRule = (market) => market ? ' PLACE: this business serves ' + market + '. The design must feel rooted in that place and its nearest big city: its landscape, landmarks, colors, materials and local character. For the Nashville and Middle Tennessee area that means warm Southern and Western character, such as rolling hills, horse farms and fence lines, boots and hats, music-city energy. For another area, use what that region is known for. Use it with taste for a professional firm, as a sense of home and not a costume, and name the area in the copy.' : '';
 const notesRule = (notes) => notes ? ' NOTES FROM OUR TEAM about this business (use them to decide what the concept emphasizes, clarifies and fixes; never print these notes on the page): ' + notes : '';
-const rulesFor = (p) => RULES + LOOK + placeRule(p.market) + notesRule(clean(p.notes, 1500));
+const rulesFor = (p) => RULES + LOOK + CHECK + placeRule(p.market) + notesRule(clean(p.notes, 1500));
 
 const UA = 'Mozilla/5.0 (compatible; SoHoMediaHouse-Concept/1.0; +https://www.sohomediahouse.com)';
 // Photos already published on the prospect's own homepage (portraits, team, office, logo). Checked so a broken link never reaches the design step.
@@ -88,12 +89,24 @@ async function stepDirect(m) {
     if (!p || !p.website) throw new Error('This business has no website on file.');
     const { text, photos } = await siteText(p.website);
     if (text.length < 200) throw new Error('Their current site could not be read, so no concept was made.');
-    const assets = photos.concat(await areaPhotos(p.market));
+    const area = await areaPhotos(p.market);
+    let assets = photos.concat(area).map((a, i) => ({ ...a, label: 'Image ' + (i + 1) + ': ' + a.label }));
+    const mine = assets.slice(photos.length);
     const rules = rulesFor(p);
-    let directions;
-    try { directions = await artDirect(leadFor(p, text, assets), rules, null); }
-    catch (e) { console.error('mockup direct with photos', e); directions = await artDirect(leadFor(p, text, []), rules + ' PHOTOS AVAILABLE (plan around them): ' + assets.map((a) => a.label).join('; '), null); }
-    const dir = directions[0];
+    let directions, dir;
+    try {
+      directions = await artDirect(leadFor(p, text, assets), rules, null);
+      dir = directions[0];
+      // Keep only the images the art director judged usable after looking at them. Area photos are ours and always stay.
+      const use = String((dir && dir.asset_plan) || '').match(/USE:\s*([^;]*)/i);
+      const nums = use ? (use[1].match(/\d+/g) || []).map(Number) : null;
+      assets = assets.filter((a, i) => mine.includes(a) || (nums && nums.includes(i + 1)));
+    } catch (e) {
+      console.error('mockup direct with photos', e);
+      assets = mine;
+      directions = await artDirect(leadFor(p, text, assets), rules, null);
+      dir = directions[0];
+    }
     await patch(m.id, { direction: { dir, text, assets, rules }, name: clean(dir && dir.name, 80) || 'Concept' });
     const r = await fetch(SITE.replace('https://', 'https://www.') + '/api/mockup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id, k: m.build_key, step: 'build' }) });
     if (!r.ok) throw new Error('build step did not start (' + r.status + ')');
