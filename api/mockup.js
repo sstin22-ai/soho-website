@@ -4,7 +4,8 @@
 //   step "direct" reads the prospect's current homepage and writes the art direction; step "build" writes the page.
 // Started from the Command Center Call List ("Make a mockup"). Nobody is emailed.
 import { waitUntil } from '@vercel/functions';
-import { sb, clean, artDirect, build, missingEnv, SITE } from './_lib/design.js';
+import { createHash } from 'node:crypto';
+import { sb, clean, esc, artDirect, build, missingEnv, sendEmail, SITE, FROM, TEAM_INBOX } from './_lib/design.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RULES = 'This is a redesign concept for an existing business, made from its current website. Use ONLY facts that appear in the current site text in the brief: the business name, services, phone, address, hours and service area exactly as written. Do NOT invent testimonials, reviews, star ratings, awards, statistics, years in business, staff names, prices, licenses or guarantees. Leave the social proof section out entirely; use a "why choose us" section built only from facts on the current site instead. If a fact is missing, leave it out. Keep the motion calm and professional. Do NOT carry over mistakes from the current site: write the footer copyright with the year 2026, and leave out leftover template or placeholder text, outdated news items, broken links and logos of other firms.';
@@ -131,6 +132,37 @@ async function stepBuild(m, lean) {
   }
 }
 
+
+// View tracking: one row per real open of /m/<id>. Link-preview robots (text messages, Facebook, Slack...) are skipped.
+// Add ?preview=1 to your own link so your own opens are not counted.
+// The team gets an email on the first open and whenever a NEW device opens it (a sign the link was passed on).
+const BOTS = /bot|crawl|spider|preview|facebookexternalhit|facebot|whatsapp|telegram|slack|discord|skype|linkedin|twitter|embedly|quora|pinterest|vkshare|w3c_validator|curl|wget|python|node-fetch|axios|headless|lighthouse|vercel|google-|bingpreview|applebot|iframely|outbrain|metainspector/i;
+const deviceOf = (ua) => /ipad|tablet/i.test(ua) ? 'Tablet' : /mobi|iphone|android/i.test(ua) ? 'Phone' : 'Computer';
+const browserOf = (ua) => /edg\//i.test(ua) ? 'Edge' : /chrome|crios/i.test(ua) ? 'Chrome' : /safari/i.test(ua) ? 'Safari' : /firefox|fxios/i.test(ua) ? 'Firefox' : 'Browser';
+async function logView(t, req, name) {
+  try {
+    const h = req.headers || {};
+    const ua = String(h['user-agent'] || '');
+    if (!ua || BOTS.test(ua)) return;
+    const ip = String(h['x-forwarded-for'] || '').split(',')[0].trim();
+    const visitor = createHash('sha256').update('soho-mockup|' + ip + '|' + ua).digest('hex').slice(0, 24);
+    const dec = (v) => { try { return decodeURIComponent(String(v || '')); } catch (e) { return String(v || ''); } };
+    const row = { mockup_id: t, visitor, city: dec(h['x-vercel-ip-city']).slice(0, 80) || null, region: String(h['x-vercel-ip-country-region'] || '').slice(0, 20) || null, country: String(h['x-vercel-ip-country'] || '').slice(0, 4) || null, device: deviceOf(ua) + ' · ' + browserOf(ua), referrer: String(h['referer'] || '').slice(0, 300) || null };
+    const before = await sb('mockup_views?select=visitor&mockup_id=eq.' + t + '&limit=2000', { method: 'GET' }).catch(() => []);
+    await sb('mockup_views', { method: 'POST', body: JSON.stringify(row) });
+    const views = (before || []).length + 1;
+    const seen = new Set((before || []).map((r) => r.visitor));
+    if (seen.has(visitor)) return;
+    const people = seen.size + 1;
+    const where = [row.city, row.region, row.country].filter(Boolean).join(', ') || 'unknown place';
+    const first = people === 1;
+    const subject = first ? 'Opened: ' + (name || 'your concept') : 'Opened on a new device (may have been shared): ' + (name || 'your concept');
+    const link = SITE.replace('https://', 'https://www.') + '/m/' + t;
+    const html = '<p><b>' + esc(subject) + '</b></p><p>When: ' + esc(new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })) + ' (Central)<br>Where: ' + esc(where) + '<br>Device: ' + esc(row.device) + '</p><p>Total opens: <b>' + views + '</b><br>Different devices: <b>' + people + '</b>' + (people > 1 ? ' (more than one device usually means the link was passed on)' : '') + '</p><p><a href="' + link + '?preview=1">' + esc(link) + '</a></p><p style="color:#777;font-size:12px">Opens by link-preview robots and links with ?preview=1 are not counted. Places come from the network, so they are approximate.</p>';
+    await sendEmail({ from: FROM, to: TEAM_INBOX, subject, html });
+  } catch (e) { console.error('mockup view', e); }
+}
+
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     const t = String((req.query && req.query.t) || '');
@@ -138,10 +170,14 @@ export default async function handler(req, res) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
     if (!UUID.test(t)) return res.status(404).send(shell('Link not valid', 'This concept link is incomplete or has been removed.'));
-    const rows = await sb('call_mockups?select=status,html&id=eq.' + t, { method: 'GET' }).catch(() => null);
+    const rows = await sb('call_mockups?select=status,html,name&id=eq.' + t, { method: 'GET' }).catch(() => null);
     const m = rows && rows[0];
     if (!m) return res.status(404).send(shell('Link not valid', 'This concept link is incomplete or has been removed.'));
-    if (m.status === 'done' && m.html) return res.status(200).send(m.html);
+    if (m.status === 'done' && m.html) {
+      const own = String((req.query && req.query.preview) || '') === '1';
+      if (!own) waitUntil(logView(t, req, m.name));
+      return res.status(200).send(m.html);
+    }
     if (m.status === 'building') return res.status(200).send(shell('In the studio', 'This concept is being built. It usually takes 3 to 5 minutes. This page refreshes on its own.', true));
     return res.status(200).send(shell('Not available', 'This concept could not be finished.'));
   }
