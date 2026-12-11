@@ -2,6 +2,7 @@
 // in the x-hub-secret header after checking the person is signed in. Never linked from the public site.
 // Lists the outreach prospects, records who called whom, and sends one email at a time when a signed-in person presses Send.
 import { sb, clean, sendEmail, REPLY_INBOX } from './_lib/design.js';
+import PAGE from './_lib/calls-page.js';
 
 const OUTCOMES = ['No answer', 'Left voicemail', 'Spoke: interested', 'Spoke: not interested', 'Call back', 'Do not call'];
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
@@ -27,6 +28,7 @@ export default async function handler(req, res) {
   const address = await mailingAddress();
 
   try {
+    if (body.action === 'page') return res.status(200).json({ ok: true, html: PAGE });
     if (body.action === 'send_test') {
       await sendEmail({ to: [REPLY_INBOX], reply_to: REPLY_INBOX, subject: 'Call List test email', text: 'This is a test from the Command Center Call List, sent by ' + who + '. Sending works.\n\n--\nSoHo Media House' });
       return res.status(200).json({ ok: true, test: 'sent to ' + REPLY_INBOX });
