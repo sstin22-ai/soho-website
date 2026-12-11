@@ -7,6 +7,10 @@ import { sb, sendEmail, esc, REPLY_INBOX, TEAM_INBOX } from './_lib/design.js';
 
 export const config = { api: { bodyParser: false } };
 const DEPOSIT_CENTS = 100000;
+// Partner fee: $500 for a website of $5,000 or more, $250 for a website under $5,000 (Site Refresh).
+// A deposit counts as a Site Refresh when it comes from a payment link listed in STRIPE_REFRESH_PLINKS
+// (comma-separated plink_ ids) or when the payment link carries metadata type=site_refresh.
+const REFRESH_PLINKS = (process.env.STRIPE_REFRESH_PLINKS || '').split(',').map((x) => x.trim()).filter(Boolean);
 
 async function rawBody(req) {
   const chunks = [];
@@ -40,6 +44,8 @@ export default async function handler(req, res) {
   const s = event.data.object;
   if (s.payment_status !== 'paid' || s.amount_total !== DEPOSIT_CENTS) return res.status(200).json({ ok: true, ignored: 'not a $1,000 deposit' });
 
+  const isRefresh = (s.metadata && s.metadata.type === 'site_refresh') || (s.payment_link && REFRESH_PLINKS.includes(s.payment_link));
+  const commission = isRefresh ? 250 : 500;
   const email = String(s.customer_details?.email || s.customer_email || '').toLowerCase();
   const paidAt = new Date((s.created || Date.now() / 1000) * 1000).toISOString();
 
@@ -63,14 +69,14 @@ export default async function handler(req, res) {
     referral = (await sb(`referrals?select=id,affiliate_id,status&${filter}&status=eq.lead&order=created_at.desc&limit=1`, { method: 'GET' }))[0];
   }
   if (referral) {
-    await sb(`referrals?id=eq.${referral.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'deposit_paid', deposit_paid_at: paidAt, deposit_amount: 1000, commission_status: 'owed' }) });
+    await sb(`referrals?id=eq.${referral.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'deposit_paid', deposit_paid_at: paidAt, deposit_amount: 1000, commission, commission_status: 'owed' }) });
     affiliate = (await sb(`affiliates?select=name,email&id=eq.${referral.affiliate_id}`, { method: 'GET' }))[0];
     if (affiliate) {
       try {
         await sendEmail({
           to: [affiliate.email], reply_to: REPLY_INBOX,
-          subject: 'You earned $500 — your referral paid their deposit',
-          html: `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#111"><p>Hi ${esc(affiliate.name.split(' ')[0])},</p><p style="line-height:1.7"><b>${esc(intake?.business_name || 'Your referral')}</b> paid their $1,000 deposit. Your <b>$500</b> referral fee is now owed to you.</p><p style="line-height:1.7">If we don't have your W-9 yet, reply to this email and we'll send the form. — SoHo Media House</p></div>`
+          subject: `You earned $${commission} — your referral paid their deposit`,
+          html: `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;color:#111"><p>Hi ${esc(affiliate.name.split(' ')[0])},</p><p style="line-height:1.7"><b>${esc(intake?.business_name || 'Your referral')}</b> paid their $1,000 deposit. Your <b>$${commission}</b> referral fee is now owed to you.</p><p style="line-height:1.7">If we don't have your W-9 yet, reply to this email and we'll send the form. — SoHo Media House</p></div>`
         });
       } catch (e) { console.error('affiliate email', e); }
     }
@@ -80,7 +86,7 @@ export default async function handler(req, res) {
     await sendEmail({
       to: TEAM_INBOX,
       subject: `$1,000 deposit received — ${intake?.business_name || email || 'unknown client'}`,
-      html: `<p>Deposit paid: $1,000 · ${esc(email)} · Stripe ${esc(s.id)}</p><p>Brief: ${intake ? 'matched' : '<b>NOT matched — check the email</b>'}${affiliate ? ` · Referral: ${esc(affiliate.name)} — $500 now owed (Command Center → Affiliates)` : ' · No affiliate'}</p>`
+      html: `<p>Deposit paid: $1,000 · ${esc(email)} · Stripe ${esc(s.id)}</p><p>Brief: ${intake ? 'matched' : '<b>NOT matched — check the email</b>'}${affiliate ? ` · Referral: ${esc(affiliate.name)} — $${commission} now owed${isRefresh ? ' · Site Refresh' : ''} (Command Center → Affiliates)` : ' · No affiliate'}</p>`
     });
   } catch (e) { console.error('team email', e); }
 
