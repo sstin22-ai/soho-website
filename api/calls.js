@@ -3,6 +3,7 @@
 // Lists the outreach prospects, records who called whom, and sends one email at a time when a signed-in person presses Send.
 import { sb, clean, sendEmail, REPLY_INBOX } from './_lib/design.js';
 import PAGE from './_lib/calls-page.js';
+import { extra } from './_lib/calls-extra.js';
 
 const OUTCOMES = ['No answer', 'Left voicemail', 'Spoke: interested', 'Spoke: not interested', 'Call back', 'Do not call'];
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
@@ -74,6 +75,11 @@ export default async function handler(req, res) {
       await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject }) });
     }
 
+    if (body.action === 'note' || body.action === 'site2') {
+      const bad = await extra(body, who);
+      if (bad) return res.status(400).json({ error: bad });
+    }
+
     if (body.action === 'log' || body.action === 'claim' || body.action === 'emailed') {
       const id = parseInt(body.prospect_id, 10);
       const outcome = body.action === 'claim' ? 'Claimed' : body.action === 'emailed' ? 'Emailed audit' : String(body.outcome || '');
@@ -82,7 +88,7 @@ export default async function handler(req, res) {
     }
 
     const [prospects, logs] = await Promise.all([
-      sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,last_called_at,last_called_by,calls,audit,audit_at,contact_email,email_note,emailed_at,emailed_by,followup_at,followup_by&order=id.asc&limit=500', { method: 'GET' }),
+      sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,last_called_at,last_called_by,calls,audit,audit_at,contact_email,email_note,emailed_at,emailed_by,followup_at,followup_by,notes,notes_by,notes_at,website2,audit2,audit2_at&order=id.asc&limit=500', { method: 'GET' }),
       sb('call_logs?select=id,created_at,prospect_id,who,outcome,note&order=created_at.desc&limit=300', { method: 'GET' })
     ]);
     const mockups = await sb('call_mockups?select=id,prospect_id,status,name,created_at,created_by,done_at,error&order=created_at.desc&limit=400', { method: 'GET' }).catch(() => []);
