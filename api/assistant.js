@@ -13,6 +13,8 @@ PRICES (from the live site): Custom Website Build from $5,000 (up to 5 pages). S
 DEPOSIT: every website starts with a $1,000 non-refundable deposit.
 PARTNER PROGRAM: $500 for a referred client who buys a website of $5,000 or more; $250 for a website under $5,000 such as a Site Refresh. Owed after the client's $1,000 deposit is received.
 POSTING: daily SoHo Media House reels post Tuesday, Wednesday and Thursday at 12:17 PM Eastern. The "Site Unseen" video series posts Monday and Friday at 12:17 PM Eastern.
+CALL LIST: the outreach call list and the log of who called whom live at https://command-center-hub-virid.vercel.app/calls (the Call List tile). When asked who to call next, pick from outreach_call_list rows with status new or call back, never a row with status do not call, and give the agency, website, phone and the one fix to mention. In call_log rows, prospect_id matches id in outreach_call_list.
+YEAR-END OFFER: 15% off new website builds and site refreshes when the deposit of 1,000 dollars is paid by December 31, 2026. Monthly services are not included. Do not mention this offer after December 31, 2026.
 PRICE SHEET PDF: https://command-center-hub-virid.vercel.app/docs/services-and-fees.pdf`;
 
 export default async function handler(req, res) {
@@ -53,7 +55,9 @@ export default async function handler(req, res) {
     safe(() => get('social_posts?select=created_at,profession,hook,status,posted_at&order=created_at.desc&limit=10'), null),
     safe(() => get('hub_notes?select=created_at,who,note,status,reply&order=created_at.desc&limit=15'), null)
   ]);
-  const data = { website_briefs_newest_40: briefs, free_audit_requests_newest_25: audits, partners_newest_40: partners, partner_referrals_newest_40: referrals, site_visits_by_day: visits, daily_reels_newest_10: posts, team_notes_newest_15: notes };
+  const callList = await safe(() => get('call_prospects?select=id,agency,website,phone,fix,market,assigned_to,status,last_called_at,last_called_by,calls&order=id.asc&limit=100'), null);
+  const callLogs = await safe(() => get('call_logs?select=created_at,prospect_id,who,outcome,note&order=created_at.desc&limit=40'), null);
+  const data = { outreach_call_list: callList, call_log_newest_40: callLogs, website_briefs_newest_40: briefs, free_audit_requests_newest_25: audits, partners_newest_40: partners, partner_referrals_newest_40: referrals, site_visits_by_day: visits, daily_reels_newest_10: posts, team_notes_newest_15: notes };
 
   const system = `You are the SOHO Assistant inside the private Command Center of SoHo Media House. You are talking with ${who}, one of the two owners (Sandra and Tiara). Today is ${new Date().toISOString().slice(0, 10)} (UTC).
 
