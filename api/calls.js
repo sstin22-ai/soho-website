@@ -17,14 +17,14 @@ export default async function handler(req, res) {
   const who = clean(body.who, 40) || 'Team';
 
   try {
-    if (body.action === 'log' || body.action === 'claim') {
+    if (body.action === 'log' || body.action === 'claim' || body.action === 'emailed') {
       const id = parseInt(body.prospect_id, 10);
-      const outcome = body.action === 'claim' ? 'Claimed' : String(body.outcome || '');
+      const outcome = body.action === 'claim' ? 'Claimed' : body.action === 'emailed' ? 'Emailed audit' : String(body.outcome || '');
       if (!id || (body.action === 'log' && !OUTCOMES.includes(outcome))) return res.status(400).json({ error: 'Pick a result for the call.' });
       await sb('rpc/hub_call_log', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_outcome: outcome, p_note: clean(body.note, 2000) || '' }) });
     }
     const [prospects, logs] = await Promise.all([
-      sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,last_called_at,last_called_by,calls&order=id.asc&limit=500', { method: 'GET' }),
+      sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,last_called_at,last_called_by,calls,audit,audit_at,contact_email,email_note,emailed_at,emailed_by&order=id.asc&limit=500', { method: 'GET' }),
       sb('call_logs?select=id,created_at,prospect_id,who,outcome,note&order=created_at.desc&limit=300', { method: 'GET' })
     ]);
     return res.status(200).json({ ok: true, prospects: prospects || [], logs: logs || [], outcomes: OUTCOMES });
