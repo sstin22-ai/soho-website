@@ -9,6 +9,12 @@
     "api/build.js": {
       "maxDuration": 300
     },
+    "api/mockup.js": {
+      "maxDuration": 300
+    },
+    "api/calls.js": {
+      "maxDuration": 60
+    },
     "api/audit.js": {
       "maxDuration": 60
     },
@@ -23,6 +29,10 @@
     {
       "source": "/r/:code",
       "destination": "/api/ref?c=:code"
+    },
+    {
+      "source": "/m/:t",
+      "destination": "/api/mockup?t=:t"
     },
     {
       "source": "/partners",
