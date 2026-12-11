@@ -59,20 +59,36 @@ export default async function handler(req, res) {
     if (body.action === 'send_email') {
       const id = parseInt(body.prospect_id, 10);
       const kind = body.kind === 'audit' ? 'audit' : 'followup';
-      const to = clean(body.to, 200).toLowerCase();
+      const toList = [...new Set(clean(body.to, 600).toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+      const to = toList.join(', ');
+      const files = Array.isArray(body.attachments) ? body.attachments.slice(0, 4) : [];
       const subject = clean(body.subject, 150);
       const text = clean(body.body, 6000);
       if (!address) return res.status(400).json({ error: 'Sending is switched off until the mailing address is confirmed.' });
       if (!id) return res.status(400).json({ error: 'Unknown business.' });
-      if (!EMAIL_RE.test(to)) return res.status(400).json({ error: 'Enter one valid email address.' });
+      if (!toList.length) return res.status(400).json({ error: 'Enter at least one email address.' });
+      if (toList.length > 5) return res.status(400).json({ error: 'Send to 5 addresses or fewer.' });
+      const badTo = toList.filter((e) => !EMAIL_RE.test(e));
+      if (badTo.length) return res.status(400).json({ error: 'Check this email address: ' + badTo[0] });
+      const attach = [];
+      let attachBytes = 0;
+      for (const f of files) {
+        const name = clean(f && f.filename, 120).replace(/[^\w .()-]/g, '_');
+        const content = String((f && f.content) || '').replace(/^data:[^,]*,/, '');
+        if (!/\.(pdf|png|jpe?g|docx?)$/i.test(name)) return res.status(400).json({ error: 'Attach PDF, Word, PNG or JPG files only.' });
+        if (!content || !/^[A-Za-z0-9+/=\s]+$/.test(content)) return res.status(400).json({ error: 'One attachment could not be read. Remove it and add it again.' });
+        attachBytes += Math.floor(content.replace(/\s/g, '').length * 3 / 4);
+        attach.push({ filename: name, content: content.replace(/\s/g, '') });
+      }
+      if (attachBytes > 3 * 1024 * 1024) return res.status(400).json({ error: 'Attachments are too large. Keep them under 3 MB in total.' });
       if (!subject || text.length < 40) return res.status(400).json({ error: 'The email needs a subject and a message.' });
       if (/add what you discussed and what you promised|add your recommendation/i.test(text + ' ' + subject)) return res.status(400).json({ error: 'Type your recap and your recommendation over the two [add ...] lines first, or delete those lines.' });
       const rows = await sb('call_prospects?select=id,status&id=eq.' + id, { method: 'GET' });
       if (!rows || !rows[0]) return res.status(400).json({ error: 'Unknown business.' });
       if (rows[0].status === 'do not call') return res.status(400).json({ error: 'This business asked not to be contacted. Nothing was sent.' });
       const full = text + '\n\n--\nSoHo Media House\n' + address + '\n' + OPT_OUT;
-      await sendEmail({ to: [to], bcc: [REPLY_INBOX], reply_to: REPLY_INBOX, subject, text: full });
-      await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject }) });
+      await sendEmail({ to: toList, bcc: [REPLY_INBOX], reply_to: REPLY_INBOX, subject, text: full, ...(attach.length ? { attachments: attach } : {}) });
+      await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject + (attach.length ? ' · Files: ' + attach.map((x) => x.filename).join(', ') : '') }) });
     }
 
     if (body.action === 'note' || body.action === 'site2') {
