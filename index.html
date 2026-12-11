@@ -184,6 +184,13 @@ html,body{height:100%;font-family:'Segoe UI',sans-serif;background:#0a0a0f;color
 .soho-tab-dot{width:7px;height:7px;border-radius:50%;background:#FF6B35;animation:tp 1.6s infinite}
 @keyframes tp{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(0.75)}}
 .soho-tab-lbl{font-size:9px;letter-spacing:1.5px;color:rgba(255,107,53,0.65);writing-mode:vertical-rl;text-transform:uppercase}
+/* YEAR-END OFFER (shows until Dec 31, 2026; remove after) */
+.yr-offer{display:none}
+.has-offer .yr-offer{display:block}
+.yr-bar{flex-basis:100%;order:-1;text-align:center;font-size:12px;letter-spacing:1px;line-height:1.5;color:#fff;cursor:pointer}
+.yr-bar b,.yr-box b{color:#FF6B35}
+.yr-box{border:1.5px solid rgba(255,107,53,0.5);background:rgba(255,107,53,0.08);border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:13px;line-height:1.5;color:#fff}
+@media (min-width:761px){.has-offer .hero-bar{flex-wrap:wrap;row-gap:10px}.has-offer .reel-ctrl{bottom:112px}.has-offer .sdots{bottom:120px}}
 /* PHONES */
 @media (max-width:760px){.nav{padding:10px 14px;flex-wrap:wrap;gap:8px 10px} .nav-logo-name{font-size:20px!important} .nav-logo-tag{font-size:8px!important;letter-spacing:3px!important} .nav-links{width:100%;flex-wrap:wrap;gap:6px} .nav-link{padding:6px 10px;font-size:10px;letter-spacing:1px;white-space:nowrap} .lang-pick{margin-left:0;padding:5px 8px;font-size:10px} .slide-inner{padding:10px 6px} .slide-main{font-size:24px} .slide-label{letter-spacing:2px;margin-bottom:10px} .slide-sub{letter-spacing:1px;margin-top:10px} .hero-bar{padding:12px 14px 62px;flex-direction:column;align-items:stretch;gap:10px;text-align:center} .hero-bar-brand{display:none} .hero-bar-ctas{gap:8px} .cta-primary,.cta-secondary{padding:12px 10px;font-size:10px;letter-spacing:1.5px;flex:1} h1.hero-bar-copy{max-width:none;font-size:11px} .reel-ctrl{bottom:auto;top:128px;right:12px} .sdots{bottom:auto;top:140px;left:14px} .sec-banner{padding:24px 18px;height:auto;min-height:170px} .sec-body{padding:32px 18px} .price-table{display:block;overflow-x:auto} .price-table th,.price-table td{padding:12px 10px;font-size:13px} .footer{flex-direction:column;gap:10px;padding:22px 18px;text-align:center} .a-items{grid-template-columns:1fr} .audit-go{padding:12px 12px} .ps-body{padding:10px}.ps-name{font-size:13px}.ps-desc{display:none} .page{padding-top:112px} #page-hero{padding-top:0} #cfn,#cln{min-width:0} #cForm input,#cForm select,#cForm textarea,.audit-in{font-size:16px!important} .soho-wrap{right:6px} .soho-figure{height:150px!important} .soho-bubble{max-width:210px;padding:10px 12px} .soho-text{font-size:12px}}
 </style>
@@ -283,6 +290,8 @@ html,body{height:100%;font-family:'Segoe UI',sans-serif;background:#0a0a0f;color
     </div>
     <div class="reel-ctrl" id="hCtrl">⏸</div>
     <div class="hero-bar">
+      <div class="yr-offer yr-bar" id="yrBar" onclick="document.getElementById('nl-contact').click()"><b>Year-end offer:</b> 15% off new website builds when your &#36;1,000 deposit is paid by December 31, 2026.</div>
+      <script>if(Date.now()<Date.UTC(2027,0,1,8,0,0))document.documentElement.classList.add('has-offer');</script>
       <div class="hero-bar-brand" style="font-size:13px;letter-spacing:2.5px">SoHo Media House</div>
       <div class="hero-bar-ctas">
         <button class="cta-primary" id="heroCta1">Start Your Project</button>
@@ -480,6 +489,7 @@ html,body{height:100%;font-family:'Segoe UI',sans-serif;background:#0a0a0f;color
   <div class="sec-body" style="display:flex;align-items:flex-start;justify-content:center">
     <div style="max-width:540px;width:100%">
       <div id="cForm">
+        <div class="yr-offer yr-box"><b>Year-end offer:</b> 15% off new website builds when your &#36;1,000 deposit is paid by December 31, 2026.</div>
         <div style="font-size:12px;color:rgba(255,255,255,0.4);letter-spacing:1px;text-transform:uppercase;margin-bottom:24px">Tell us about your project — 3 custom design concepts + proposal within 48 hours</div>
         <div style="display:flex;gap:12px;margin-bottom:12px">
           <input id="cfn" style="flex:1;background:#111118;border:1.5px solid rgba(255,255,255,0.1);border-radius:10px;padding:13px 16px;color:#fff;font-size:13px;outline:none;font-family:'Segoe UI',sans-serif" placeholder="First name"/>
