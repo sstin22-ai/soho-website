@@ -13,7 +13,15 @@ const LOOK = ' LOOK AND FEEL: this must look like an established, premium local 
 const CHECK = ' PHOTO CHECK: look closely at every attached image before planning. An image is usable only if it is a clean photograph of a person, a team, a building or a place, or the business own logo. An image is NOT usable if it has sentences, quotes, headlines or slogans baked into it, if it is a banner or collage, if it is a strip of other companies logos, or if it is blurry or tiny. Start the asset_plan field with exactly this format: USE: then the numbers of the usable images separated by commas (or the word none), then a semicolon, then SKIP: and the other numbers, then a semicolon, then the plan. In the plan, refer to each image by the Image number in its label. Never place text over an image that already contains text.';
 const placeRule = (market) => market ? ' PLACE: this business serves ' + market + '. The design must feel rooted in that place and its nearest big city: its landscape, landmarks, colors, materials and local character. For the Nashville and Middle Tennessee area that means warm Southern and Western character, such as rolling hills, horse farms and fence lines, boots and hats, music-city energy. For another area, use what that region is known for. Use it with taste for a professional firm, as a sense of home and not a costume, and name the area in the copy.' : '';
 const notesRule = (notes) => notes ? ' NOTES FROM OUR TEAM about this business (use them to decide what the concept emphasizes, clarifies and fixes; never print these notes on the page): ' + notes : '';
-const rulesFor = (p) => RULES + LOOK + CHECK + placeRule(p.market) + notesRule(clean(p.notes, 1500));
+const STYLE_GUIDE = {
+  modern: 'STYLE — Modern & sleek: a clean, contemporary site. Generous white space, a crisp modern sans-serif (e.g. Inter-tier quality but not a default), a tight restrained palette with one accent, precise alignment on a clear grid, large soft-cornered cards and buttons, and only subtle, tasteful motion. Think a well-funded tech or fintech brand: calm, confident, uncluttered.',
+  editorial: 'STYLE — Editorial: a magazine-quality site. A striking serif display face paired with a clean sans for body, strong typographic hierarchy with oversized headlines, an asymmetric, column-aware layout, hairline rules, pull quotes and captions, lots of air. Refined, literary and premium, not corporate.',
+  bold: 'STYLE — Bold & vibrant: high energy and high contrast. A confident, saturated color palette, very large expressive headline type, strong geometric shapes and color blocks, punchy buttons, lively but tasteful motion and hover states. Memorable and modern, never garish.',
+  warm: 'STYLE — Warm & local: an inviting, human, neighborly feel. An earthy, warm palette (creams, clay, deep greens or warm blues), soft textures, friendly rounded type, real photography front and center, approachable copy. Rooted in the local area and community; feels trustworthy and personal.',
+  classic: 'STYLE — Classic & trusted: timeless and authoritative, well suited to insurance, law and finance. A conservative palette (deep navy or charcoal with gold or a single accent), an elegant serif for headlines, clean structure, understated detailing, quiet confidence. Established and dependable, never trendy.'
+};
+const styleRule = (style) => STYLE_GUIDE[style] ? ' ' + STYLE_GUIDE[style] + ' Build all three directions firmly in this style; it is what the client chose.' : '';
+const rulesFor = (p, style) => RULES + LOOK + CHECK + placeRule(p.market) + notesRule(clean(p.notes, 1500)) + styleRule(style);
 
 const UA = 'Mozilla/5.0 (compatible; SoHoMediaHouse-Concept/1.0; +https://www.sohomediahouse.com)';
 // Photos already published on the prospect's own homepage (portraits, team, office, logo). Checked so a broken link never reaches the design step.
@@ -93,7 +101,7 @@ async function stepDirect(m) {
     const area = await areaPhotos(p.market);
     let assets = photos.concat(area).map((a, i) => ({ ...a, label: 'Image ' + (i + 1) + ': ' + a.label }));
     const mine = assets.slice(photos.length);
-    const rules = rulesFor(p);
+    const rules = rulesFor(p, m.style);
     let directions, dir;
     try {
       directions = await artDirect(leadFor(p, text, assets), rules, null);
