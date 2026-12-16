@@ -3,11 +3,11 @@
 // Lists the outreach prospects, records who called whom, and sends one email at a time when a signed-in person presses Send.
 import { sb, clean, sendEmail, REPLY_INBOX } from './_lib/design.js';
 import PAGE from './_lib/calls-page.js';
-import { extra } from './_lib/calls-extra.js';
+import { extra, addProspect } from './_lib/calls-extra.js';
 
 const OUTCOMES = ['No answer', 'Left voicemail', 'Spoke: interested', 'Spoke: not interested', 'Call back', 'Do not call'];
 const STYLES = ['modern', 'editorial', 'bold', 'warm', 'classic'];
-const EXTRA_ACTIONS = ['note', 'site2', 'set_fix', 'set_email', 'reaudit'];
+const EXTRA_ACTIONS = ['note', 'site2', 'set_fix', 'set_email', 'reaudit', 'set_details', 'set_assignee', 'hide_prospect', 'unhide_prospect'];
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
 const OPT_OUT = 'If you would rather not hear from us again, reply to this email and say so, and we will not contact you again.';
 
@@ -95,6 +95,11 @@ export default async function handler(req, res) {
       try { await sb('sent_emails', { method: 'POST', body: JSON.stringify({ prospect_id: id, who, kind, to_addr: to, subject, resend_id: sj && sj.id ? String(sj.id) : null }) }); } catch (e) { /* tracking is best-effort */ }
     }
 
+    if (body.action === 'add_prospect') {
+      const bad = await addProspect(body, who);
+      if (bad) return res.status(400).json({ error: bad });
+    }
+
     if (EXTRA_ACTIONS.includes(body.action)) {
       const bad = await extra(body, who);
       if (bad) return res.status(400).json({ error: bad });
@@ -108,7 +113,7 @@ export default async function handler(req, res) {
     }
 
     const [prospects, logs] = await Promise.all([
-      sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,last_called_at,last_called_by,calls,audit,audit_at,contact_email,email_note,emailed_at,emailed_by,followup_at,followup_by,notes,notes_by,notes_at,website2,audit2,audit2_at&order=id.asc&limit=500', { method: 'GET' }),
+      sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,hidden,last_called_at,last_called_by,calls,audit,audit_at,contact_email,email_note,emailed_at,emailed_by,followup_at,followup_by,notes,notes_by,notes_at,website2,audit2,audit2_at&order=id.asc&limit=500', { method: 'GET' }),
       sb('call_logs?select=id,created_at,prospect_id,who,outcome,note&order=created_at.desc&limit=300', { method: 'GET' })
     ]);
     const mockups = await sb('call_mockups?select=id,prospect_id,status,name,style,created_at,created_by,done_at,error&order=created_at.desc&limit=400', { method: 'GET' }).catch(() => []);
