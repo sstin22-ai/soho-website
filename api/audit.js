@@ -3,6 +3,7 @@
 import { sb, clean, SUPABASE_KEY, SUPABASE_URL } from './_lib/design.js';
 
 const MAX_PER_IP_PER_HOUR = 10;
+const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
 
 function normalize(u) {
   let s = clean(u, 300);
@@ -70,7 +71,8 @@ export default async function handler(req, res) {
 
   if (canLog) {
     try {
-      await sb('audit_requests', { method: 'POST', body: JSON.stringify({ url, ip, overall, scores, issues, source: clean(body.source, 50) || 'web' }) });
+      const email = clean(body.email, 200).toLowerCase();
+      await sb('audit_requests', { method: 'POST', body: JSON.stringify({ url, ip, overall, scores, issues, source: clean(body.source, 50) || 'web', contact_email: EMAIL_RE.test(email) ? email : null }) });
     } catch (e) { console.error('audit log', e); }
   }
 
