@@ -6,6 +6,8 @@ import PAGE from './_lib/calls-page.js';
 import { extra } from './_lib/calls-extra.js';
 
 const OUTCOMES = ['No answer', 'Left voicemail', 'Spoke: interested', 'Spoke: not interested', 'Call back', 'Do not call'];
+const STYLES = ['modern', 'editorial', 'bold', 'warm', 'classic'];
+const EXTRA_ACTIONS = ['note', 'site2', 'set_fix', 'set_email', 'reaudit'];
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
 const OPT_OUT = 'If you would rather not hear from us again, reply to this email and say so, and we will not contact you again.';
 
@@ -42,7 +44,8 @@ export default async function handler(req, res) {
       const cap = parseInt(capRow && capRow[0] && capRow[0].value, 10) || 25;
       if (recent.length >= cap) return res.status(400).json({ error: 'Daily mockup limit reached (' + cap + '). Try again tomorrow or ask to raise it.' });
       if (recent.some((m) => m.prospect_id === id && m.status === 'building' && Date.now() - new Date(m.created_at).getTime() < 12 * 60000)) return res.status(400).json({ error: 'A mockup for this business is already being built.' });
-      const made = await sb('call_mockups', { method: 'POST', body: JSON.stringify({ prospect_id: id, created_by: who }) });
+      const style = STYLES.includes(body.style) ? body.style : null;
+      const made = await sb('call_mockups', { method: 'POST', body: JSON.stringify({ prospect_id: id, created_by: who, style }) });
       const mk = made && made[0];
       const started = await fetch('https://www.sohomediahouse.com/api/mockup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: mk.id, k: mk.build_key, step: 'direct' }) });
       if (!started.ok) {
@@ -87,11 +90,12 @@ export default async function handler(req, res) {
       if (!rows || !rows[0]) return res.status(400).json({ error: 'Unknown business.' });
       if (rows[0].status === 'do not call') return res.status(400).json({ error: 'This business asked not to be contacted. Nothing was sent.' });
       const full = text + '\n\n--\nSoHo Media House\n' + address + '\n' + OPT_OUT;
-      await sendEmail({ to: toList, bcc: [REPLY_INBOX], reply_to: REPLY_INBOX, subject, text: full, ...(attach.length ? { attachments: attach } : {}) });
-      await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject + (attach.length ? ' · Files: ' + attach.map((x) => x.filename).join(', ') : '') }) });
+      const sj = await sendEmail({ to: toList, bcc: [REPLY_INBOX], reply_to: REPLY_INBOX, subject, text: full, ...(attach.length ? { attachments: attach } : {}) });
+      await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject + (attach.length ? ' \u00b7 Files: ' + attach.map((x) => x.filename).join(', ') : '') }) });
+      try { await sb('sent_emails', { method: 'POST', body: JSON.stringify({ prospect_id: id, who, kind, to_addr: to, subject, resend_id: sj && sj.id ? String(sj.id) : null }) }); } catch (e) { /* tracking is best-effort */ }
     }
 
-    if (body.action === 'note' || body.action === 'site2') {
+    if (EXTRA_ACTIONS.includes(body.action)) {
       const bad = await extra(body, who);
       if (bad) return res.status(400).json({ error: bad });
     }
@@ -107,8 +111,9 @@ export default async function handler(req, res) {
       sb('call_prospects?select=id,market,industry,agency,website,phone,fix,assigned_to,status,last_called_at,last_called_by,calls,audit,audit_at,contact_email,email_note,emailed_at,emailed_by,followup_at,followup_by,notes,notes_by,notes_at,website2,audit2,audit2_at&order=id.asc&limit=500', { method: 'GET' }),
       sb('call_logs?select=id,created_at,prospect_id,who,outcome,note&order=created_at.desc&limit=300', { method: 'GET' })
     ]);
-    const mockups = await sb('call_mockups?select=id,prospect_id,status,name,created_at,created_by,done_at,error&order=created_at.desc&limit=400', { method: 'GET' }).catch(() => []);
-    return res.status(200).json({ ok: true, mockups: mockups || [], prospects: prospects || [], logs: logs || [], outcomes: OUTCOMES, sending_ready: Boolean(address), sent: body.action === 'send_email' });
+    const mockups = await sb('call_mockups?select=id,prospect_id,status,name,style,created_at,created_by,done_at,error&order=created_at.desc&limit=400', { method: 'GET' }).catch(() => []);
+    const emails = await sb('sent_emails?select=prospect_id,kind,to_addr,subject,sent_at,delivered_at,opened_at,opens&order=sent_at.desc&limit=400', { method: 'GET' }).catch(() => []);
+    return res.status(200).json({ ok: true, mockups: mockups || [], emails: emails || [], prospects: prospects || [], logs: logs || [], outcomes: OUTCOMES, sending_ready: Boolean(address), sent: body.action === 'send_email' });
   } catch (e) {
     console.error('calls', e);
     const msg = String((e && e.message) || '');
