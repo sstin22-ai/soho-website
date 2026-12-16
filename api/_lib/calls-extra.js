@@ -1,15 +1,44 @@
-// Extra Call List actions: evaluation notes, a second site to audit, editing the fix,
-// changing the contact email, and re-running the main audit. Used only by api/calls.js after its sign-in check.
+// Extra Call List actions used only by api/calls.js after its sign-in check:
+// evaluation notes, a second site to audit, editing the fix, changing the contact email,
+// running the main audit, editing a business's details, reassigning, hiding, and adding a business.
 import { sb, clean } from './design.js';
 
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
+const SITE_RE = /^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i;
+const ASSIGNEES = ['Sandra', 'Tiara'];
+const site = (v) => clean(v, 200).replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 
-async function runAudit(site) {
+async function runAudit(s) {
   try {
-    const r = await fetch('https://www.sohomediahouse.com/api/audit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: site, source: 'prospect-audit' }) });
+    const r = await fetch('https://www.sohomediahouse.com/api/audit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: s, source: 'prospect-audit' }) });
     const a = await r.json();
     if (r.ok && a && typeof a.overall === 'number') return a;
   } catch (e) { /* caller decides */ }
+  return null;
+}
+
+// Add a new business by hand. No prospect_id. Returns an error string or null.
+export async function addProspect(body, who) {
+  const agency = clean(body.agency, 160);
+  if (!agency) return 'Type the business name.';
+  const web = site(body.website);
+  if (web && !SITE_RE.test(web)) return 'Enter a website like example.com, or leave it blank.';
+  const row = {
+    agency,
+    website: web || null,
+    phone: clean(body.phone, 40) || null,
+    industry: clean(body.industry, 80) || null,
+    market: clean(body.market, 80) || null,
+    assigned_to: ASSIGNEES.includes(body.assigned_to) ? body.assigned_to : null,
+    status: 'new',
+    hidden: false
+  };
+  const made = await sb('call_prospects', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) });
+  const p = made && made[0];
+  if (p && p.id && web) {
+    const a = await runAudit(web);
+    if (a) await sb('call_prospects?id=eq.' + p.id, { method: 'PATCH', body: JSON.stringify({ audit: a, audit_at: new Date().toISOString() }) });
+  }
   return null;
 }
 
@@ -37,21 +66,46 @@ export async function extra(body, who) {
     return null;
   }
 
+  if (body.action === 'set_details') {
+    const web = site(body.website);
+    if (web && !SITE_RE.test(web)) return 'Enter a website like example.com, or leave it blank.';
+    const fields = {};
+    if ('agency' in body) { const a = clean(body.agency, 160); if (!a) return 'The business name cannot be blank.'; fields.agency = a; }
+    if ('website' in body) fields.website = web || null;
+    if ('phone' in body) fields.phone = clean(body.phone, 40) || null;
+    if ('industry' in body) fields.industry = clean(body.industry, 80) || null;
+    if ('market' in body) fields.market = clean(body.market, 80) || null;
+    if (!Object.keys(fields).length) return 'Nothing to change.';
+    await sb('call_prospects?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(fields) });
+    return null;
+  }
+
+  if (body.action === 'set_assignee') {
+    const who2 = ASSIGNEES.includes(body.assigned_to) ? body.assigned_to : null;
+    await sb('call_prospects?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ assigned_to: who2 }) });
+    return null;
+  }
+
+  if (body.action === 'hide_prospect' || body.action === 'unhide_prospect') {
+    await sb('call_prospects?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ hidden: body.action === 'hide_prospect' }) });
+    return null;
+  }
+
   if (body.action === 'reaudit') {
-    const site = clean(rows[0].website, 200).replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    if (!site) return 'This business has no website on file.';
-    const a = await runAudit(site);
+    const s = site(rows[0].website);
+    if (!s) return 'This business has no website on file.';
+    const a = await runAudit(s);
     if (!a) return 'The audit could not be run just now. Try again in a minute.';
     await sb('call_prospects?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ audit: a, audit_at: new Date().toISOString() }) });
     return null;
   }
 
   if (body.action === 'site2') {
-    const site = clean(body.website2, 200).replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    if (site && !/^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(site)) return 'Enter a website address, like example.com.';
-    await sb('call_prospects?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ website2: site || null, audit2: null, audit2_at: null }) });
-    if (!site) return null;
-    const a = await runAudit(site);
+    const s = site(body.website2);
+    if (s && !SITE_RE.test(s)) return 'Enter a website address, like example.com.';
+    await sb('call_prospects?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ website2: s || null, audit2: null, audit2_at: null }) });
+    if (!s) return null;
+    const a = await runAudit(s);
     if (a) await sb('call_prospects?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ audit2: a, audit2_at: new Date().toISOString() }) });
     return null;
   }
