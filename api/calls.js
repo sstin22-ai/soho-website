@@ -32,6 +32,13 @@ export default async function handler(req, res) {
 
   try {
     if (body.action === 'page') return res.status(200).json({ ok: true, html: PAGE });
+    if (body.action === 'leads') {
+      const [leads, audit_leads] = await Promise.all([
+        sb('intake_submissions?select=id,created_at,first_name,last_name,business_name,email,phone,current_website,service,goals,status,mockups_sent_at&order=created_at.desc&limit=50', { method: 'GET' }).catch(() => []),
+        sb('audit_requests?select=created_at,url,overall,contact_email,source&contact_email=not.is.null&order=created_at.desc&limit=50', { method: 'GET' }).catch(() => [])
+      ]);
+      return res.status(200).json({ ok: true, leads: leads || [], audit_leads: audit_leads || [] });
+    }
     if (body.action === 'mockup_start') {
       const id = parseInt(body.prospect_id, 10);
       const rows = id ? await sb('call_prospects?select=id,website,status&id=eq.' + id, { method: 'GET' }) : null;
