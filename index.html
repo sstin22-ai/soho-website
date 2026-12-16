@@ -320,6 +320,7 @@ html,body{height:100%;font-family:'Segoe UI',sans-serif;background:#0a0a0f;color
         <input class="audit-in" id="auditUrl" type="url" placeholder="https://yourbusiness.com"/>
         <button class="audit-go" id="auditBtn">Run Audit</button>
       </div>
+      <input class="audit-in" id="auditEmail" type="email" autocomplete="email" placeholder="Email me the full report (optional)" style="margin-top:8px;width:100%"/>
       <div class="audit-result" id="auditResult">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
           <span style="font-size:13px;color:rgba(255,255,255,0.5)">Overall score</span>
@@ -698,7 +699,7 @@ document.getElementById('auditBtn').addEventListener('click', function(){
   document.getElementById('auditItems').innerHTML = '';
   document.getElementById('auditFix').innerHTML = 'Running a real Google PageSpeed test on mobile — about 20 seconds.';
   try { if (window.va) window.va('event', { name: 'audit_run' }); } catch(e) {}
-  fetch('/api/audit', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url: url, source: 'web' }) })
+  fetch('/api/audit', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url: url, source: 'web', email: (document.getElementById('auditEmail')||{}).value || '' }) })
     .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
     .then(function(x){
       if (!x.ok) { document.getElementById('auditScore').textContent = '—'; document.getElementById('auditFix').textContent = x.d.error || 'Test failed. Please try again.'; return; }
