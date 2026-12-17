@@ -3,7 +3,7 @@
 // Lists the outreach prospects, records who called whom, and sends one email at a time when a signed-in person presses Send.
 import { sb, clean, sendEmail, REPLY_INBOX } from './_lib/design.js';
 import PAGE from './_lib/calls-page.js';
-import { extra, addProspect } from './_lib/calls-extra.js';
+import { extra, addProspect, chat } from './_lib/calls-extra.js';
 
 const OUTCOMES = ['No answer', 'Left voicemail', 'Spoke: interested', 'Spoke: not interested', 'Call back', 'Do not call'];
 const STYLES = ['modern', 'editorial', 'bold', 'warm', 'classic'];
@@ -100,6 +100,12 @@ export default async function handler(req, res) {
       const sj = await sendEmail({ to: toList, bcc: [REPLY_INBOX], reply_to: REPLY_INBOX, subject, text: full, ...(attach.length ? { attachments: attach } : {}) });
       await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject + (attach.length ? ' \u00b7 Files: ' + attach.map((x) => x.filename).join(', ') : '') }) });
       try { await sb('sent_emails', { method: 'POST', body: JSON.stringify({ prospect_id: id, who, kind, to_addr: to, subject, resend_id: sj && sj.id ? String(sj.id) : null }) }); } catch (e) { /* tracking is best-effort */ }
+    }
+
+    if (body.action === 'chat') {
+      const out = await chat(body);
+      if (out.error) return res.status(400).json({ error: out.error });
+      return res.status(200).json({ ok: true, reply: out.reply });
     }
 
     if (body.action === 'add_prospect') {
