@@ -76,7 +76,7 @@ export async function sendEmail(payload) {
 }
 
 // ---------- Claude ----------
-async function claude({ system, user, maxTokens, think = true }) {
+export async function claude({ system, user, maxTokens, think = true }) {
   // user may be a string or an array of content blocks (text + images)
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
