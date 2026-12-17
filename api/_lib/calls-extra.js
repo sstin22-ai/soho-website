@@ -1,7 +1,34 @@
 // Extra Call List actions used only by api/calls.js after its sign-in check:
 // evaluation notes, a second site to audit, editing the fix, changing the contact email,
 // running the main audit, editing a business's details, reassigning, hiding, and adding a business.
-import { sb, clean } from './design.js';
+import { sb, clean, claude } from './design.js';
+
+// Per-client calling assistant. Sandra or Tiara type a question about the business on the call.
+export async function chat(body) {
+  const id = parseInt(body.prospect_id, 10);
+  const msg = clean(body.message, 2000);
+  if (!id) return { error: 'Unknown business.' };
+  if (!msg) return { error: 'Type a question first.' };
+  const rows = await sb('call_prospects?select=agency,website,industry,market,fix,audit,notes,contact_email,status&id=eq.' + id, { method: 'GET' });
+  const p = rows && rows[0];
+  if (!p) return { error: 'Unknown business.' };
+  const a = p.audit && typeof p.audit.overall === 'number' ? (p.audit.overall + '/100') : '(not run)';
+  const system = 'You are the calling assistant for SoHo Media House, a website and social media agency. Sandra or Tiara is on a cold call offering a new website and social media to the local business below, and is typing you questions during the call. Be brief, warm, practical and honest. Give what to say in a sentence or two, and real answers to objections. NEVER invent facts about this business, its site, reviews, numbers or people; if you do not know, say so and suggest how to check. Do not promise rankings, traffic or results; say "may". Plain text only, no markdown, no bullet symbols.\n'
+    + 'THE BUSINESS ON THE CALL:\n'
+    + 'Name: ' + (p.agency || '(unknown)') + '\n'
+    + 'Website: ' + (p.website || '(none on file)') + '\n'
+    + 'Industry: ' + (p.industry || '(unknown)') + ' | Area: ' + (p.market || '(unknown)') + '\n'
+    + 'The one fix we noted on their site: ' + (p.fix || '(none noted)') + '\n'
+    + 'Free website audit score: ' + a + '\n'
+    + 'Our private notes: ' + (clean(p.notes, 1500) || '(none)') + '\n'
+    + 'The year-end offer: 15% off a new website build or a site refresh when the $1,000 deposit is paid by December 31, 2026.';
+  const hist = Array.isArray(body.history) ? body.history.slice(-8) : [];
+  const user = hist.map((h) => (h && h.role === 'user' ? 'Caller: ' : 'Assistant: ') + clean(h && h.text, 1500)).filter(Boolean).concat('Caller: ' + msg).join('\n');
+  try {
+    const { text } = await claude({ system, user, maxTokens: 700, think: false });
+    return { reply: (text || '').trim() || 'Sorry, no reply came back. Try again.' };
+  } catch (e) { return { error: 'The assistant is busy right now. Try again in a moment.' }; }
+}
 
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
 const SITE_RE = /^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i;
