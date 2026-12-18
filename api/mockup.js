@@ -21,7 +21,8 @@ const STYLE_GUIDE = {
   classic: 'STYLE — Classic & trusted: timeless and authoritative, well suited to insurance, law and finance. A conservative palette (deep navy or charcoal with gold or a single accent), an elegant serif for headlines, clean structure, understated detailing, quiet confidence. Established and dependable, never trendy.'
 };
 const styleRule = (style) => STYLE_GUIDE[style] ? ' ' + STYLE_GUIDE[style] + ' Build all three directions firmly in this style; it is what the client chose.' : '';
-const rulesFor = (p, style) => RULES + LOOK + CHECK + placeRule(p.market) + notesRule(clean(p.notes, 1500)) + styleRule(style);
+const insuranceRule = (industry) => /insur/i.test(industry || '') ? ' INSURANCE FEATURE (required): give the homepage a prominent "Get a free quote" call to action in the hero AND repeat it near the contact section. Include a simple "Upload your current declarations (dec) page for a faster quote" area styled as a drop zone or file button (it does not need to work in the concept, just show it clearly). This fast-quote / dec-page upload is the single feature insurance customers want most, so make it obvious.' : '';
+const rulesFor = (p, style) => RULES + LOOK + CHECK + placeRule(p.market) + notesRule(clean(p.notes, 1500)) + styleRule(style) + insuranceRule(p.industry);
 
 const UA = 'Mozilla/5.0 (compatible; SoHoMediaHouse-Concept/1.0; +https://www.sohomediahouse.com)';
 // Photos already published on the prospect's own homepage (portraits, team, office, logo). Checked so a broken link never reaches the design step.
