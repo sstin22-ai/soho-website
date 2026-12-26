@@ -35,7 +35,7 @@ export default async function handler(req, res) {
     if (body.action === 'leads') {
       const [leads, audit_leads] = await Promise.all([
         sb('intake_submissions?select=id,created_at,first_name,last_name,business_name,email,phone,current_website,service,goals,status,mockups_sent_at&status=not.in.(archived_test,archived,deleted)&order=created_at.desc&limit=50', { method: 'GET' }).catch(() => []),
-        sb('audit_requests?select=created_at,url,overall,contact_email,source&contact_email=not.is.null&order=created_at.desc&limit=50', { method: 'GET' }).catch(() => [])
+        sb('audit_requests?select=created_at,url,overall,contact_email,source&source=in.(web,prospect-audit)&order=created_at.desc&limit=80', { method: 'GET' }).catch(() => [])
       ]);
       return res.status(200).json({ ok: true, leads: leads || [], audit_leads: audit_leads || [] });
     }
@@ -98,7 +98,7 @@ export default async function handler(req, res) {
       if (rows[0].status === 'do not call') return res.status(400).json({ error: 'This business asked not to be contacted. Nothing was sent.' });
       const full = text + '\n\n--\nSoHo Media House\n' + address + '\n' + OPT_OUT;
       const sj = await sendEmail({ to: toList, bcc: [REPLY_INBOX], reply_to: REPLY_INBOX, subject, text: full, ...(attach.length ? { attachments: attach } : {}) });
-      await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject + (attach.length ? ' \u00b7 Files: ' + attach.map((x) => x.filename).join(', ') : '') }) });
+      await sb('rpc/hub_call_email', { method: 'POST', body: JSON.stringify({ p_prospect: id, p_who: who, p_kind: kind, p_to: to, p_subject: subject + (attach.length ? ' · Files: ' + attach.map((x) => x.filename).join(', ') : '') }) });
       try { await sb('sent_emails', { method: 'POST', body: JSON.stringify({ prospect_id: id, who, kind, to_addr: to, subject, resend_id: sj && sj.id ? String(sj.id) : null }) }); } catch (e) { /* tracking is best-effort */ }
     }
 
